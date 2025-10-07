@@ -5,15 +5,91 @@ const axios = require("axios");
 const path = require("path");
 const fs = require("fs");
 const multer = require("multer");
+const http = require("http");
+const { Server } = require("socket.io");
 require("dotenv").config();
 
 const app = express();
 const PORT = process.env.PORT || 3000;
+const server = http.createServer(app);
+const io = new Server(server, {
+  cors: {
+    origin: [
+      "http://localhost:3000",
+      "http://127.0.0.1:3000",
+      "http://localhost:5500",
+    ],
+    methods: ["GET", "POST"],
+    credentials: true,
+  },
+});
 
 // Ensure uploads directory exists
 const UPLOAD_DIR = path.join(__dirname, "uploads");
 if (!fs.existsSync(UPLOAD_DIR)) {
   fs.mkdirSync(UPLOAD_DIR, { recursive: true });
+}
+
+// Simple JSON DB and log files for CV records
+const DB_FILE = path.join(UPLOAD_DIR, "cv-db.json");
+const LOG_FILE = path.join(UPLOAD_DIR, "cv-uploads.log");
+
+function loadDB() {
+  try {
+    if (fs.existsSync(DB_FILE)) {
+      return JSON.parse(fs.readFileSync(DB_FILE, "utf8"));
+    }
+    const items = [];
+    if (fs.existsSync(LOG_FILE)) {
+      const lines = fs.readFileSync(LOG_FILE, "utf8").split(/\n+/).filter(Boolean);
+      for (const line of lines) {
+        try {
+          const rec = JSON.parse(line);
+          if (rec && rec.id && !items.find((x) => x.id === rec.id)) {
+            rec.deleted = !!rec.deleted;
+            items.push(rec);
+          }
+        } catch (e) {
+          // skip bad line
+        }
+      }
+    }
+    saveDB(items);
+    return items;
+  } catch (e) {
+    console.error("Không thể tải DB:", e.message);
+    return [];
+  }
+}
+
+function saveDB(items) {
+  try {
+    fs.writeFileSync(DB_FILE, JSON.stringify(items, null, 2), "utf8");
+  } catch (e) {
+    console.error("Không thể lưu DB:", e.message);
+  }
+}
+
+function addRecord(record) {
+  const items = loadDB();
+  items.push({ ...record, deleted: false });
+  saveDB(items);
+}
+
+function deleteRecordById(id) {
+  const items = loadDB();
+  const idx = items.findIndex((x) => String(x.id) === String(id));
+  if (idx === -1) return null;
+  const rec = items[idx];
+  try {
+    const abs = path.join(__dirname, rec.file.path.replace(/^\/+/, ""));
+    if (fs.existsSync(abs)) fs.unlinkSync(abs);
+  } catch (e) {
+    console.warn("Không thể xóa tệp:", e.message);
+  }
+  items[idx] = { ...rec, deleted: true, deletedAt: new Date().toISOString() };
+  saveDB(items);
+  return items[idx];
 }
 
 // Multer configuration for CV uploads
@@ -64,15 +140,27 @@ app.use("/uploads", express.static(UPLOAD_DIR));
 
 // Configuration
 const N8N_WEBHOOK_URL = process.env.N8N_WEBHOOK_URL;
+const CV_N8N_WEBHOOK_URL =
+  process.env.CV_N8N_WEBHOOK_URL || "http://localhost:5678/webhook-test/get-cv";
 
 // Routes
 app.get("/", (req, res) => {
-  res.sendFile(path.join(__dirname, "public", "index.html"));
+  res.sendFile(path.join(__dirname, "public", "dashboard.html"));
 });
 
 // Serve CV upload page
 app.get("/cv-upload", (req, res) => {
   res.sendFile(path.join(__dirname, "public", "cv-upload.html"));
+});
+
+// Serve Dashboard page (alias)
+app.get("/dashboard", (req, res) => {
+  res.sendFile(path.join(__dirname, "public", "dashboard.html"));
+});
+
+// Serve Job Posting page
+app.get("/post-job", (req, res) => {
+  res.sendFile(path.join(__dirname, "public", "post-job.html"));
 });
 
 // Upload CV endpoint
@@ -109,18 +197,61 @@ app.post("/api/upload-cv", upload.single("cvFile"), async (req, res) => {
       uploadedAt: new Date().toISOString(),
     };
 
-    // Persist a simple log file for reference (optional and safe)
-    const logPath = path.join(UPLOAD_DIR, "cv-uploads.log");
-    fs.appendFile(
-      logPath,
-      JSON.stringify(record) + "\n",
-      (err) => err && console.error("Không thể ghi log upload:", err),
-    );
+    // Append to log and DB
+    try {
+      fs.appendFileSync(LOG_FILE, JSON.stringify(record) + "\n");
+    } catch (e) {
+      console.warn("Không thể ghi log upload:", e.message);
+    }
+    try {
+      addRecord(record);
+    } catch (e) {
+      console.warn("Không thể cập nhật DB:", e.message);
+    }
 
-    return res.json({
+    // Phát sự kiện real-time tới dashboard trước
+    io.emit("cv:new", record);
+
+    // Trả về ngay cho client (không chờ n8n)
+    res.json({
       success: true,
       message: "Tải CV thành công!",
       data: record,
+    });
+
+    // Gửi thông tin tới n8n (background, không chặn phản hồi)
+    // const cvPathAbs = `${req.protocol}://${req.get("host")}${record.file.path}`;
+    const cvPathAbs = `${record.file.path}`;
+    setImmediate(() => {
+      const payload = { name: fullName, email, phone, cv_path: `${record.file.storedName}` };
+      const config = { headers: { "Content-Type": "application/json" }, timeout: 10000 };
+
+      async function postTo(url) {
+        try {
+          const resp = await axios.post(url, payload, config);
+          return { ok: true, data: resp.data };
+        } catch (e) {
+          const status = e.response?.status;
+          const body = e.response?.data;
+          console.warn(
+            `Không thể gửi dữ liệu CV tới n8n (${url}) -> status: ${status || "n/a"}`,
+            typeof body === "string" ? body : JSON.stringify(body || {}),
+          );
+          return { ok: false, status };
+        }
+      }
+
+      (async () => {
+        // Thử gửi tới URL cấu hình (thường là /webhook/...) trước
+        const res1 = await postTo(CV_N8N_WEBHOOK_URL);
+        // Nếu 404/405 có thể workflow chưa active -> thử /webhook-test/
+        if (!res1.ok && /\/webhook\//.test(CV_N8N_WEBHOOK_URL)) {
+          const fallback = CV_N8N_WEBHOOK_URL.replace("/webhook/", "/webhook-test/");
+          await postTo(fallback);
+        }
+      })().catch((e) => {
+        console.warn("Lỗi không xác định khi gửi CV tới n8n:", e.message);
+      });
     });
   } catch (error) {
     console.error("❌ Lỗi upload CV:", error.message);
@@ -130,6 +261,35 @@ app.post("/api/upload-cv", upload.single("cvFile"), async (req, res) => {
         error.message || "Có lỗi xảy ra khi tải lên CV. Vui lòng thử lại sau.",
     });
   }
+});
+
+// List CVs
+app.get("/api/cv", (req, res) => {
+  const q = (req.query.q || "").toString().toLowerCase();
+  const page = Math.max(1, parseInt(req.query.page || "1", 10));
+  const pageSize = Math.min(100, Math.max(1, parseInt(req.query.pageSize || "20", 10)));
+  const items = loadDB()
+    .filter((x) => !x.deleted)
+    .filter((x) => {
+      if (!q) return true;
+      const hay = [x.fullName, x.email, x.phone, x.file?.originalName, x.file?.storedName]
+        .join(" ")
+        .toLowerCase();
+      return hay.includes(q);
+    })
+    .sort((a, b) => new Date(b.uploadedAt) - new Date(a.uploadedAt));
+  const total = items.length;
+  const start = (page - 1) * pageSize;
+  const slice = items.slice(start, start + pageSize);
+  res.json({ success: true, items: slice, total, page, pageSize });
+});
+
+// Delete CV
+app.delete("/api/cv/:id", (req, res) => {
+  const id = req.params.id;
+  const rec = deleteRecordById(id);
+  if (!rec) return res.status(404).json({ success: false, message: "Không tìm thấy CV" });
+  res.json({ success: true, message: "Đã xóa CV", data: rec });
 });
 
 // API endpoint để gửi dữ liệu đến n8n
@@ -230,7 +390,7 @@ app.get("/health", (req, res) => {
 });
 
 // Khởi động server
-app.listen(PORT, () => {
+server.listen(PORT, () => {
   console.log(`🚀 Server đang chạy trên port ${PORT}`);
   console.log(`📝 Truy cập: http://localhost:${PORT}`);
   console.log(`🔗 N8N Webhook URL: ${N8N_WEBHOOK_URL}`);

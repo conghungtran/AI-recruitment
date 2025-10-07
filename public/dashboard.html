@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Dashboard CV</title>
+    <link rel="stylesheet" href="/style.css" />
+  </head>
+  <body>
+    <div class="container">
+      <div class="header">
+        <h1>📂 Quản lý CV Ứng Viên</h1>
+        <p>Xem, tìm kiếm và quản lý các CV đã upload</p>
+      </div>
+
+      <div class="layout">
+        <aside class="sidebar">
+          <nav>
+            <a href="/" class="active">Quản lý CV</a>
+            <a href="/post-job">Đăng bài tuyển dụng</a>
+            <a href="/cv-upload">Nộp CV</a>
+          </nav>
+        </aside>
+        <main class="main">
+          <div class="content">
+            <div id="alert" class="alert"></div>
+
+            <div class="controls">
+              <input id="search" type="text" placeholder="Tìm theo tên, email, số điện thoại hoặc tên file..." />
+              <button id="refresh" class="btn">🔄 Tải lại</button>
+            </div>
+
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Ứng viên</th>
+                    <th>Liên hệ</th>
+                    <th>Tệp</th>
+                    <th>Thời gian</th>
+                    <th>Thao tác</th>
+                  </tr>
+                </thead>
+                <tbody id="cv-body">
+                  <tr><td colspan="5" class="meta">Đang tải dữ liệu...</td></tr>
+                </tbody>
+              </table>
+            </div>
+
+            <div class="footer-bar">
+              <div class="meta" id="meta"></div>
+              <div class="pagination">
+                <button id="prev" class="page-btn">← Trước</button>
+                <span id="pageInfo" class="meta"></span>
+                <button id="next" class="page-btn">Sau →</button>
+              </div>
+            </div>
+          </div>
+        </main>
+      </div>
+    </div>
+
+    <script src="/socket.io/socket.io.js"></script>
+    <script src="/dashboard.js"></script>
+  </body>
+</html>

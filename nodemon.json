@@ -1,0 +1,11 @@
+{
+  "watch": [
+    "server.js",
+    "public"
+  ],
+  "ignore": [
+    "uploads/**",
+    "**/*.log"
+  ],
+  "ext": "js,json,html,css"
+}

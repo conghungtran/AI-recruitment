@@ -1,0 +1,193 @@
+/* public/style.css */
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+:root {
+  --bg-grad-start: #667eea;
+  --bg-grad-end: #764ba2;
+  --text: #333;
+  --muted: #666;
+  --border: #e1e5e9;
+  --surface: #ffffff;
+  --success-bg: #d4edda;
+  --success-text: #155724;
+  --success-border: #c3e6cb;
+  --error-bg: #f8d7da;
+  --error-text: #721c24;
+  --error-border: #f5c6cb;
+}
+
+body {
+  font-family: "Segoe UI", Tahoma, Geneva, Verdana, sans-serif;
+  background: linear-gradient(135deg, var(--bg-grad-start) 0%, var(--bg-grad-end) 100%);
+  min-height: 100vh;
+  padding: 20px;
+  color: var(--text);
+}
+
+.container {
+  max-width: 1100px;
+  margin: 0 auto;
+  background: var(--surface);
+  border-radius: 15px;
+  box-shadow: 0 20px 40px rgba(0, 0, 0, 0.1);
+  overflow: hidden;
+}
+
+.header {
+  background: linear-gradient(135deg, var(--bg-grad-start) 0%, var(--bg-grad-end) 100%);
+  color: white;
+  padding: 30px;
+}
+
+.header h1 {
+  font-size: 2rem;
+  margin-bottom: 6px;
+}
+
+.header p {
+  opacity: 0.9;
+}
+
+.content {
+  padding: 24px 24px 28px;
+}
+
+.controls {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+  align-items: center;
+  margin-bottom: 16px;
+}
+
+input[type="text"], select {
+  padding: 10px 12px;
+  border: 2px solid var(--border);
+  border-radius: 8px;
+  font-size: 14px;
+  transition: all 0.2s ease;
+}
+
+input[type="text"]:focus, select:focus {
+  outline: none;
+  border-color: var(--bg-grad-start);
+  box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.1);
+}
+
+.btn {
+  background: linear-gradient(135deg, var(--bg-grad-start) 0%, var(--bg-grad-end) 100%);
+  color: white;
+  border: none;
+  padding: 10px 16px;
+  border-radius: 8px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.btn:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 10px 20px rgba(102, 126, 234, 0.25);
+}
+
+.btn.destructive {
+  background: #e53e3e;
+}
+
+.table-wrap {
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: white;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+th, td {
+  text-align: left;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--border);
+  vertical-align: middle;
+}
+
+th {
+  background: #f7f7fb;
+  font-weight: 700;
+}
+
+tr:hover td {
+  background: #fafbff;
+}
+
+.badge {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #edf2ff;
+  color: #3b5bdb;
+  font-size: 12px;
+}
+
+.meta {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.alert { display: none; margin-bottom: 12px; padding: 12px; border-radius: 8px; }
+.alert.success { display: block; background: var(--success-bg); color: var(--success-text); border: 1px solid var(--success-border); }
+.alert.error   { display: block; background: var(--error-bg);   color: var(--error-text);   border: 1px solid var(--error-border); }
+
+.footer-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.pagination { display: flex; gap: 8px; align-items: center; }
+.page-btn { padding: 8px 12px; border-radius: 8px; border: 1px solid var(--border); background: white; cursor: pointer; }
+.page-btn[disabled] { opacity: .6; cursor: not-allowed; }
+
+/* Layout with sidebar */
+.layout { display: flex; gap: 0; }
+.sidebar {
+  width: 240px;
+  background: #f7f7fb;
+  border-right: 1px solid var(--border);
+  padding: 18px;
+}
+.sidebar nav { display: flex; flex-direction: column; gap: 8px; }
+.sidebar a {
+  display: block;
+  padding: 10px 12px;
+  border-radius: 8px;
+  color: #333;
+  text-decoration: none;
+  border: 1px solid transparent;
+}
+.sidebar a:hover {
+  background: #fff;
+  border-color: var(--border);
+}
+.sidebar a.active {
+  background: #edf2ff;
+  color: #3b5bdb;
+  font-weight: 700;
+  border-color: #dbe4ff;
+}
+.main { flex: 1; min-width: 0; }
+
+@media (max-width: 768px) {
+  .container { margin: 10px; }
+  .header h1 { font-size: 1.6rem; }
+  .layout { flex-direction: column; }
+  .sidebar { width: auto; border-right: none; border-bottom: 1px solid var(--border); }
+}
