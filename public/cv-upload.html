@@ -1,0 +1,56 @@
+<!-- public/index.html -->
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Nộp CV Ứng Tuyển - Công Ty ABC</title>
+    <link rel="stylesheet" href="cv-upload.css" />
+  </head>
+  <body>
+    <div class="container">
+      <div class="header">
+        <h1>🎯 Nộp CV Ứng Tuyển</h1>
+        <p>Cùng gia nhập đội ngũ tài năng của chúng tôi</p>
+      </div>
+
+      <form id="cvForm" class="cv-form" enctype="multipart/form-data">
+        <div class="form-group">
+          <label for="fullName">Họ và Tên *</label>
+          <input type="text" id="fullName" name="fullName" required />
+        </div>
+
+        <div class="form-group">
+          <label for="email">Email *</label>
+          <input type="email" id="email" name="email" required />
+        </div>
+
+        <div class="form-group">
+          <label for="phone">Số Điện Thoại</label>
+          <input type="tel" id="phone" name="phone" />
+        </div>
+
+        <div class="form-group">
+          <label for="cvFile">Upload CV (PDF, DOC, DOCX) *</label>
+          <input
+            type="file"
+            id="cvFile"
+            name="cvFile"
+            accept=".pdf,.doc,.docx"
+            required
+          />
+          <small>File tối đa 5MB. Định dạng: PDF, DOC, DOCX</small>
+        </div>
+
+        <button type="submit" class="submit-btn">
+          <span class="btn-text">Nộp CV</span>
+          <span class="btn-loading" style="display: none">Đang xử lý...</span>
+        </button>
+      </form>
+
+      <div id="message" class="message"></div>
+    </div>
+
+    <script src="script.js"></script>
+  </body>
+</html>

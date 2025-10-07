@@ -3,13 +3,47 @@ const cors = require("cors");
 const bodyParser = require("body-parser");
 const axios = require("axios");
 const path = require("path");
+const fs = require("fs");
+const multer = require("multer");
 require("dotenv").config();
 
 const app = express();
 const PORT = process.env.PORT || 3000;
 
-// Middleware
+// Ensure uploads directory exists
+const UPLOAD_DIR = path.join(__dirname, "uploads");
+if (!fs.existsSync(UPLOAD_DIR)) {
+  fs.mkdirSync(UPLOAD_DIR, { recursive: true });
+}
 
+// Multer configuration for CV uploads
+const storage = multer.diskStorage({
+  destination: (req, file, cb) => {
+    cb(null, UPLOAD_DIR);
+  },
+  filename: (req, file, cb) => {
+    const timestamp = Date.now();
+    const safeOriginal = file.originalname.replace(/[^a-zA-Z0-9._-]/g, "_");
+    cb(null, `${timestamp}-${safeOriginal}`);
+  },
+});
+
+const allowedMime = [
+  "application/pdf",
+  "application/msword",
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+];
+
+const upload = multer({
+  storage,
+  limits: { fileSize: 5 * 1024 * 1024 }, // 5MB
+  fileFilter: (req, file, cb) => {
+    if (allowedMime.includes(file.mimetype)) return cb(null, true);
+    cb(new Error("Định dạng tệp không được hỗ trợ. Chỉ nhận PDF, DOC, DOCX."));
+  },
+});
+
+// Middleware
 app.use(
   cors({
     origin: [
@@ -26,6 +60,7 @@ app.use(
 app.use(bodyParser.json());
 app.use(bodyParser.urlencoded({ extended: true }));
 app.use(express.static("public"));
+app.use("/uploads", express.static(UPLOAD_DIR));
 
 // Configuration
 const N8N_WEBHOOK_URL = process.env.N8N_WEBHOOK_URL;
@@ -35,8 +70,69 @@ app.get("/", (req, res) => {
   res.sendFile(path.join(__dirname, "public", "index.html"));
 });
 
-// API endpoint để gửi dữ liệu đến n8n
+// Serve CV upload page
+app.get("/cv-upload", (req, res) => {
+  res.sendFile(path.join(__dirname, "public", "cv-upload.html"));
+});
 
+// Upload CV endpoint
+app.post("/api/upload-cv", upload.single("cvFile"), async (req, res) => {
+  try {
+    const { fullName, email, phone } = req.body;
+
+    if (!fullName || !email) {
+      return res.status(400).json({
+        success: false,
+        message: "Thiếu thông tin bắt buộc: Họ và Tên, Email",
+      });
+    }
+
+    if (!req.file) {
+      return res.status(400).json({
+        success: false,
+        message: "Vui lòng tải lên tệp CV",
+      });
+    }
+
+    const record = {
+      id: Date.now(),
+      fullName,
+      email,
+      phone: phone || "",
+      file: {
+        originalName: req.file.originalname,
+        storedName: req.file.filename,
+        path: `/uploads/${req.file.filename}`,
+        size: req.file.size,
+        mimetype: req.file.mimetype,
+      },
+      uploadedAt: new Date().toISOString(),
+    };
+
+    // Persist a simple log file for reference (optional and safe)
+    const logPath = path.join(UPLOAD_DIR, "cv-uploads.log");
+    fs.appendFile(
+      logPath,
+      JSON.stringify(record) + "\n",
+      (err) => err && console.error("Không thể ghi log upload:", err),
+    );
+
+    return res.json({
+      success: true,
+      message: "Tải CV thành công!",
+      data: record,
+    });
+  } catch (error) {
+    console.error("❌ Lỗi upload CV:", error.message);
+    return res.status(500).json({
+      success: false,
+      message:
+        error.message || "Có lỗi xảy ra khi tải lên CV. Vui lòng thử lại sau.",
+    });
+  }
+});
+
+// API endpoint để gửi dữ liệu đến n8n
 app.post("/api/submit-job", async (req, res) => {
   try {
     console.log("📨 Nhận dữ liệu từ form:", req.body);
