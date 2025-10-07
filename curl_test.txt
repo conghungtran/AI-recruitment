@@ -1,0 +1,28 @@
+# Thay YOUR_ACTUAL_WEBHOOK_ID bằng ID thực tế
+curl -X POST   http://localhost:5678/webhook-test/job-recruitment \
+  -H "Content-Type: application/json" \
+  -d '{"job_title":"Back-end","company":"FPT Da Nang","location":"Da Nang","salary":"100.000.000d","job_type":"Full-time","description":"develop a website, deploy it to server","requirements":"Bachelor degree IT, CS,...","benefits":"13 month salary, 15 day off,...","contact_email":"hr@fpt.com","deadline":"2025-10-16"}'
+  
+  
+  
+  http://localhost:5678/webhook-test/job-recruitment
+  
+  curl 'http://localhost:3000/api/submit-job' \
+  -H 'Accept: */*' \
+  -H 'Accept-Language: en-US,en;q=0.9,vi;q=0.8' \
+  -H 'Connection: keep-alive' \
+  -H 'Content-Type: application/json' \
+  -b 'rl_page_init_referrer=RudderEncrypt%3AU2FsdGVkX19QocBwzdNQycf3UoqiRBXmsWkpN2CkcEw%3D; rl_page_init_referring_domain=RudderEncrypt%3AU2FsdGVkX1%2Bjdjs9ZlJjcqP6l9I%2Ff6bJQ8LI%2BLoxYPE%3D; n8n-auth=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6ImVmZTkwYWU4LTUyNDUtNGM4Ni1hYzQ3LTI5ZmE0M2U4ZDg0YiIsImhhc2giOiJFSTVQcWl6clprIiwiYnJvd3NlcklkIjoiNW9HcWVxcWMrdHNGS2gyeGp0WGprTCt0c25GbVlNUlN0aDFBMHdiVDVDTT0iLCJ1c2VkTWZhIjpmYWxzZSwiaWF0IjoxNzU5NTQ4NTY0LCJleHAiOjE3NjAxNTMzNjR9.7Gr202TSC4guVXUClj1UxhkLl6XE509wGntFcOjtDy4; rl_anonymous_id=RudderEncrypt%3AU2FsdGVkX19r36E4marBa9gYw5%2BCCSCDRATIUXE%2BQ%2FapcFhV4IanQ%2Fi7BDjvPSBwZ%2Fwb%2FN1%2FqZXcbIVlKDsOTA%3D%3D; rl_user_id=RudderEncrypt%3AU2FsdGVkX1%2B1%2FzDPrS0C9UvDtPLQpFsz7pQa%2FtYWWMXl2dgc9ZP09JZrEMQirs8U51J3NhZ%2BMYH85OIkwHO64QbD14Y6dx8cwHvPGaBNR2NWOd%2BNDn%2FqhKPt4nLbMz8dKhK%2FVLj4wBU2gjbn9ZDywBw%2Boqr%2FkMYAIlb1tl%2BUzvg%3D; rl_trait=RudderEncrypt%3AU2FsdGVkX182zEE3VMtuMZl9WR6slDlOJcLqRNtqf3LgnVJmXQVUdP2X8ICkWbCAIDxIgFWC0Os%2FEJR%2BF2THm%2F12iyKaNphRI8csAXCyOUsoodXp6Z6htqzBCyqKDwwqpHlJh2XZBrsFmpQ0aMMpuvdDTQaRfmxJFRnKwHoYcUk%3D; ph_phc_4URIAm1uYfJO7j8kWSe0J8lc8IqnstRLS7Jx8NcakHo_posthog=%7B%22distinct_id%22%3A%2218f6968e1557b744f7ce1617d020b8378397f09867f99ad4ed8cde8c79ddd8e0%23efe90ae8-5245-4c86-ac47-29fa43e8d84b%22%2C%22%24sesid%22%3A%5B1759636346235%2C%220199b27f-d569-715e-a30d-1846e7309f7b%22%2C1759636346216%5D%2C%22%24epp%22%3Atrue%2C%22%24initial_person_info%22%3A%7B%22r%22%3A%22%24direct%22%2C%22u%22%3A%22http%3A%2F%2Flocalhost%3A5678%2Fsignout%22%7D%7D; rl_session=RudderEncrypt%3AU2FsdGVkX19JF2pOkDpIWp2phwDVSkdVoXf7Q3vRaRQQoeukETk85pAW%2BSX3783aEyEje8DLEuyEbq4HJpg6d54JxX4rsl%2BmFNLTRcOxFAbtoWZrL0%2BJIbC62apODFjOGyWxHVSHzr5On3a6fkEeqw%3D%3D' \
+  -H 'Origin: http://localhost:3000' \
+  -H 'Referer: http://localhost:3000/' \
+  -H 'Sec-Fetch-Dest: empty' \
+  -H 'Sec-Fetch-Mode: cors' \
+  -H 'Sec-Fetch-Site: same-origin' \
+  -H 'User-Agent: Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36' \
+  -H 'sec-ch-ua: "Google Chrome";v="141", "Not?A_Brand";v="8", "Chromium";v="141"' \
+  -H 'sec-ch-ua-mobile: ?0' \
+  -H 'sec-ch-ua-platform: "Linux"' \
+  --data-raw '{"job_title":"Back-end","company":"FPT Da Nang","location":"Da Nang","salary":"100.000.000d","job_type":"Full-time","description":"develop a website, deploy it to server","requirements":"Bachelor degree IT, CS,...","benefits":"13 month salary, 15 day off,...","contact_email":"hr@fpt.com","deadline":"2025-10-16"}'
+  
+  
+  
