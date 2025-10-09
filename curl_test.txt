@@ -25,4 +25,35 @@ curl -X POST   http://localhost:5678/webhook-test/job-recruitment \
   --data-raw '{"job_title":"Back-end","company":"FPT Da Nang","location":"Da Nang","salary":"100.000.000d","job_type":"Full-time","description":"develop a website, deploy it to server","requirements":"Bachelor degree IT, CS,...","benefits":"13 month salary, 15 day off,...","contact_email":"hr@fpt.com","deadline":"2025-10-16"}'
   
   
+  Hãy chat với tôi bằng Tiếng Việt. Tôi muốn ở trang "/" là trang dashboard. trong trang dashboard phía bên trái sẽ có những danh sách option như quản lý cv, đăng bài tuyển dụng. Sửa lại phần upload cv là khi user gửi cv nó sẽ gửi thông tin đến api của n8n "http://localhost:5678/webhook/get-cv" bao gồm name, email, phone, path cv. Hãy sưa code sao cho mỗi khi user gửi cv thì nó tự động cập nhật cv mà không cần refesh (F5) lại trang dashboard (dùng websocket ?).
   
+  
+  curl -X POST   http://localhost:5678/webhook/get-cv \
+  -H "Content-Type: application/json" \
+  -d '{"job_title":"Back-end","company":"FPT Da Nang","location":"Da Nang","salary":"100.000.000d","job_type":"Full-time","description":"develop a website, deploy it to server","requirements":"Bachelor degree IT, CS,...","benefits":"13 month salary, 15 day off,...","contact_email":"hr@fpt.com","deadline":"2025-10-16"}'
+  
+  
+      // Gửi thông tin tới n8n (không chặn phản hồi nếu lỗi)
+    const cvPathAbs = `${req.protocol}://${req.get("host")}${record.file.path}`;
+    (async () => {
+      try {
+        await axios.post(
+          CV_N8N_WEBHOOK_URL,
+          {
+            name: fullName,
+            email,
+            phone,
+            cv_path: cvPathAbs,
+          },
+          { headers: { "Content-Type": "application/json" }, timeout: 10000 },
+        );
+      } catch (e) {
+        console.warn("Không thể gửi dữ liệu CV tới n8n:", e.message);
+      }
+    })();
+  
+  /home/hungtran/coding/web/job-recruitment-backend/uploads/1759825070599-no_code_low_code_topics.pdf
+  
+    
+    
+

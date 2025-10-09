@@ -1,0 +1,23 @@
+Failed to load resource: net::ERR_CONNECTION_REFUSEDUnderstand this error
+script.js:87 TypeError: Failed to fetch
+    at HTMLFormElement.<anonymous> (script.js:61:25)
+    
+sau khi tôi upload cv thì nó báo lỗi như trên đồng thời ở trang quản lý cv không tự động cập nhật, tôi phải refresh nó mới cập nhật. Nếu tôi comment
+dòng request tới n8n thì trang quản lý tự động cập nhật bình thường.
+
+http://localhost:5678/webhook/accept-cv/{id}/{status} 
+  
+ Hãy thêm 1 API để cập nhật trạng thái CV, trong đó status bao gồm 1: là cv đáp ứng yêu cầu, hoặc 0: là không đáp ứng yêu cầu. Yêu cầu: khi user click vào đường link 
+ thì nó tự động cập nhật realtime ở phần dashboard
+ 
+ 
+ http://localhost:3000/api/cv/status
+ 
+ curl -X POST    http://localhost:3000/api/cv/status \
+  -H "Content-Type: application/json" \
+  -d '{ "id": 1759935282024,
+      "status": 1,
+      "note": "Qua vòng lọc tự động"}'
+  
+  
+Hãy sửa lại project này

@@ -7,6 +7,7 @@ const fs = require("fs");
 const multer = require("multer");
 const http = require("http");
 const { Server } = require("socket.io");
+const Database = require("better-sqlite3");
 require("dotenv").config();
 
 const app = express();
@@ -24,84 +25,133 @@ const io = new Server(server, {
   },
 });
 
+// Initialize SQLite DB
+const DB_PATH = path.join(__dirname, "data.sqlite");
+const db = new Database(DB_PATH);
+db.pragma("journal_mode = WAL");
+
+db.exec(`
+CREATE TABLE IF NOT EXISTS cv_uploads (
+  id INTEGER PRIMARY KEY,
+  fullName TEXT,
+  email TEXT,
+  phone TEXT,
+  originalName TEXT,
+  storedName TEXT,
+  path TEXT,
+  size INTEGER,
+  mimetype TEXT,
+  status INTEGER,
+  statusUpdatedAt TEXT,
+  uploadedAt TEXT,
+  deleted INTEGER DEFAULT 0
+);
+
+CREATE TABLE IF NOT EXISTS jobs (
+  id INTEGER PRIMARY KEY,
+  job_title TEXT,
+  company TEXT,
+  location TEXT,
+  salary TEXT,
+  job_type TEXT,
+  description TEXT,
+  requirements TEXT,
+  benefits TEXT,
+  contact_email TEXT,
+  deadline TEXT,
+  experience TEXT,
+  working_hours TEXT,
+  submission_time TEXT,
+  source TEXT,
+  link_apply TEXT
+);
+`);
+
 // Ensure uploads directory exists
 const UPLOAD_DIR = path.join(__dirname, "uploads");
 if (!fs.existsSync(UPLOAD_DIR)) {
   fs.mkdirSync(UPLOAD_DIR, { recursive: true });
 }
 
-// Simple JSON DB and log files for CV records
-const DB_FILE = path.join(UPLOAD_DIR, "cv-db.json");
+// SQLite helpers
 const LOG_FILE = path.join(UPLOAD_DIR, "cv-uploads.log");
 
-function loadDB() {
-  try {
-    if (fs.existsSync(DB_FILE)) {
-      return JSON.parse(fs.readFileSync(DB_FILE, "utf8"));
-    }
-    const items = [];
-    if (fs.existsSync(LOG_FILE)) {
-      const lines = fs.readFileSync(LOG_FILE, "utf8").split(/\n+/).filter(Boolean);
-      for (const line of lines) {
-        try {
-          const rec = JSON.parse(line);
-          if (rec && rec.id && !items.find((x) => x.id === rec.id)) {
-            rec.deleted = !!rec.deleted;
-            items.push(rec);
-          }
-        } catch (e) {
-          // skip bad line
-        }
-      }
-    }
-    saveDB(items);
-    return items;
-  } catch (e) {
-    console.error("Không thể tải DB:", e.message);
-    return [];
+function cvInsert(rec) {
+  const stmt = db.prepare(`INSERT INTO cv_uploads (
+    id, fullName, email, phone, originalName, storedName, path, size, mimetype, status, uploadedAt, deleted
+  ) VALUES (@id, @fullName, @email, @phone, @originalName, @storedName, @path, @size, @mimetype, @status, @uploadedAt, 0)`);
+  stmt.run(rec);
+}
+
+function cvList({ q = "", page = 1, pageSize = 20 }) {
+  const where = ["deleted = 0"];
+  const params = {};
+  if (q) {
+    where.push("(lower(fullName||' '||email||' '||phone||' '||originalName||' '||storedName) LIKE @q)");
+    params.q = `%${q.toLowerCase()}%`;
   }
+  const whereSql = where.length ? `WHERE ${where.join(" AND ")}` : "";
+  const total = db.prepare(`SELECT COUNT(1) as c FROM cv_uploads ${whereSql}`).get(params).c;
+  const offset = (page - 1) * pageSize;
+  const rows = db.prepare(`SELECT * FROM cv_uploads ${whereSql} ORDER BY uploadedAt DESC LIMIT @pageSize OFFSET @offset`).all({ ...params, pageSize, offset });
+  const items = rows.map((r) => ({
+    id: r.id,
+    fullName: r.fullName,
+    email: r.email,
+    phone: r.phone,
+    file: {
+      originalName: r.originalName,
+      storedName: r.storedName,
+      path: r.path,
+      size: r.size,
+      mimetype: r.mimetype,
+    },
+    status: r.status,
+    uploadedAt: r.uploadedAt,
+  }));
+  return { total, items };
 }
 
-function saveDB(items) {
+function cvSoftDelete(id) {
+  const rec = db.prepare(`SELECT * FROM cv_uploads WHERE id = ?`).get(id);
+  if (!rec) return null;
   try {
-    fs.writeFileSync(DB_FILE, JSON.stringify(items, null, 2), "utf8");
-  } catch (e) {
-    console.error("Không thể lưu DB:", e.message);
-  }
-}
-
-function addRecord(record) {
-  const items = loadDB();
-  items.push({ ...record, deleted: false });
-  saveDB(items);
-}
-
-function deleteRecordById(id) {
-  const items = loadDB();
-  const idx = items.findIndex((x) => String(x.id) === String(id));
-  if (idx === -1) return null;
-  const rec = items[idx];
-  try {
-    const abs = path.join(__dirname, rec.file.path.replace(/^\/+/, ""));
+    const abs = path.join(__dirname, rec.path.replace(/^\/+/, ""));
     if (fs.existsSync(abs)) fs.unlinkSync(abs);
   } catch (e) {
     console.warn("Không thể xóa tệp:", e.message);
   }
-  items[idx] = { ...rec, deleted: true, deletedAt: new Date().toISOString() };
-  saveDB(items);
-  return items[idx];
+  db.prepare(`UPDATE cv_uploads SET deleted = 1 WHERE id = ?`).run(id);
+  return { id: rec.id, fullName: rec.fullName, email: rec.email, phone: rec.phone, file: { originalName: rec.originalName, storedName: rec.storedName, path: rec.path, size: rec.size, mimetype: rec.mimetype }, deleted: 1, deletedAt: new Date().toISOString() };
 }
 
-function updateRecordStatus(id, status, note) {
-  const items = loadDB();
-  const idx = items.findIndex((x) => String(x.id) === String(id));
-  if (idx === -1) return null;
-  const rec = items[idx];
-  const next = { ...rec, status, statusUpdatedAt: new Date().toISOString() };
-  if (typeof note !== "undefined") next.statusNote = note;
-  items[idx] = next;
-  saveDB(items);
-  return items[idx];
+function cvUpdateStatus(id, status, note) {
+  const rec = db.prepare(`SELECT * FROM cv_uploads WHERE id = ?`).get(id);
+  if (!rec) return null;
+  const statusUpdatedAt = new Date().toISOString();
+  db.prepare(`UPDATE cv_uploads SET status = @status, statusUpdatedAt = @statusUpdatedAt WHERE id = @id`).run({ id, status, statusUpdatedAt });
+  return { id: rec.id, fullName: rec.fullName, email: rec.email, phone: rec.phone, file: { originalName: rec.originalName, storedName: rec.storedName, path: rec.path, size: rec.size, mimetype: rec.mimetype }, status, statusUpdatedAt };
+}
+
+function jobInsert(job) {
+  const stmt = db.prepare(`INSERT INTO jobs (
+    id, job_title, company, location, salary, job_type, description, requirements, benefits, contact_email, deadline, experience, working_hours, submission_time, source, link_apply
+  ) VALUES (@id, @job_title, @company, @location, @salary, @job_type, @description, @requirements, @benefits, @contact_email, @deadline, @experience, @working_hours, @submission_time, @source, @link_apply)`);
+  stmt.run(job);
+}
+
+function jobList({ q = "", page = 1, pageSize = 20 }) {
+  const where = [];
+  const params = {};
+  if (q) {
+    where.push("(lower(job_title||' '||company||' '||location) LIKE @q)");
+    params.q = `%${q.toLowerCase()}%`;
+  }
+  const whereSql = where.length ? `WHERE ${where.join(" AND ")}` : "";
+  const total = db.prepare(`SELECT COUNT(1) as c FROM jobs ${whereSql}`).get(params).c;
+  const offset = (page - 1) * pageSize;
+  const items = db.prepare(`SELECT * FROM jobs ${whereSql} ORDER BY submission_time DESC LIMIT @pageSize OFFSET @offset`).all({ ...params, pageSize, offset });
+  return { total, items };
 }
 
 // Multer configuration for CV uploads
@@ -212,16 +262,23 @@ app.post("/api/upload-cv", upload.single("cvFile"), async (req, res) => {
       uploadedAt: new Date().toISOString(),
     };
 
-    // Append to log and DB
+    // Lưu vào SQLite
     try {
-      fs.appendFileSync(LOG_FILE, JSON.stringify(record) + "\n");
+      cvInsert({
+        id: record.id,
+        fullName: record.fullName,
+        email: record.email,
+        phone: record.phone,
+        originalName: record.file.originalName,
+        storedName: record.file.storedName,
+        path: record.file.path,
+        size: record.file.size,
+        mimetype: record.file.mimetype,
+        status: record.status,
+        uploadedAt: record.uploadedAt,
+      });
     } catch (e) {
-      console.warn("Không thể ghi log upload:", e.message);
-    }
-    try {
-      addRecord(record);
-    } catch (e) {
-      console.warn("Không thể cập nhật DB:", e.message);
+      console.error("Không thể lưu CV vào DB:", e.message);
     }
 
     // Phát sự kiện real-time tới dashboard trước
@@ -236,7 +293,7 @@ app.post("/api/upload-cv", upload.single("cvFile"), async (req, res) => {
 
     // Gửi thông tin tới n8n (backgr/ound, không chặn phản hồi)
     // const cvPathAbs = `${req.protocol}://${req.get("host")}${record.file.path}`;
-    const cvPathAbs = `${record.file.path}`;
+    const cvPathAbs = `${record.file.storedName}`;
     setImmediate(() => {
       const payload = { id: record.id, name: fullName, email, phone, cv_path: cvPathAbs };
       const config = { headers: { "Content-Type": "application/json" }, timeout: 10000 };
@@ -278,31 +335,24 @@ app.post("/api/upload-cv", upload.single("cvFile"), async (req, res) => {
   }
 });
 
-// List CVs
+// List CVs (SQLite)
 app.get("/api/cv", (req, res) => {
-  const q = (req.query.q || "").toString().toLowerCase();
+  const q = (req.query.q || "").toString();
   const page = Math.max(1, parseInt(req.query.page || "1", 10));
   const pageSize = Math.min(100, Math.max(1, parseInt(req.query.pageSize || "20", 10)));
-  const items = loadDB()
-    .filter((x) => !x.deleted)
-    .filter((x) => {
-      if (!q) return true;
-      const hay = [x.fullName, x.email, x.phone, x.file?.originalName, x.file?.storedName]
-        .join(" ")
-        .toLowerCase();
-      return hay.includes(q);
-    })
-    .sort((a, b) => new Date(b.uploadedAt) - new Date(a.uploadedAt));
-  const total = items.length;
-  const start = (page - 1) * pageSize;
-  const slice = items.slice(start, start + pageSize);
-  res.json({ success: true, items: slice, total, page, pageSize });
+  try {
+    const { total, items } = cvList({ q, page, pageSize });
+    res.json({ success: true, items, total, page, pageSize });
+  } catch (e) {
+    console.error(e);
+    res.status(500).json({ success: false, message: "Không thể lấy danh sách CV" });
+  }
 });
 
-// Delete CV
+// Delete CV (soft)
 app.delete("/api/cv/:id", (req, res) => {
   const id = req.params.id;
-  const rec = deleteRecordById(id);
+  const rec = cvSoftDelete(id);
   if (!rec) return res.status(404).json({ success: false, message: "Không tìm thấy CV" });
   res.json({ success: true, message: "Đã xóa CV", data: rec });
 });
@@ -315,7 +365,7 @@ app.post("/api/cv/status", async (req, res) => {
       return res.status(400).json({ success: false, message: "Thiếu id hoặc status" });
     }
     const s = (status === 1 || status === "1" || status === true || status === "true" || status === "approved") ? 1 : 0;
-    const updated = updateRecordStatus(id, s, note);
+const updated = cvUpdateStatus(id, s, note);
     if (!updated) return res.status(404).json({ success: false, message: "Không tìm thấy CV" });
 
     // Emit realtime
@@ -333,7 +383,7 @@ app.get("/cv/accept/:id/:status", async (req, res) => {
   try {
     const id = req.params.id;
     const s = req.params.status === "1" ? 1 : 0;
-    const updated = updateRecordStatus(id, s);
+const updated = cvUpdateStatus(id, s);
     if (!updated) {
       return res.status(404).send("Không tìm thấy CV");
     }
@@ -366,18 +416,19 @@ app.get("/cv/accept/:id/:status", async (req, res) => {
   }
 });
 
-// API endpoint để gửi dữ liệu đến n8n
+// API endpoint để gửi dữ liệu đến n8n và lưu job vào DB
 app.post("/api/submit-job", async (req, res) => {
   try {
     console.log("📨 Nhận dữ liệu từ form:", req.body);
 
     // Validate dữ liệu
-    const requiredFields = [
+const requiredFields = [
       "job_title",
       "company",
       "location",
       "salary",
       "contact_email",
+      "link_apply",
     ];
     for (const field of requiredFields) {
       if (!req.body[field]) {
@@ -388,8 +439,10 @@ app.post("/api/submit-job", async (req, res) => {
       }
     }
 
-    // Chuẩn bị dữ liệu gửi đến n8n
+// Chuẩn bị dữ liệu và lưu DB
+    const jobId = Date.now();
     const jobData = {
+      id: jobId,
       job_title: req.body.job_title,
       company: req.body.company,
       location: req.body.location,
@@ -404,7 +457,14 @@ app.post("/api/submit-job", async (req, res) => {
       working_hours: req.body.working_hours || "Giờ hành chính",
       submission_time: new Date().toISOString(),
       source: "website-form",
+      link_apply: req.body.link_apply,
     };
+
+    try {
+      jobInsert(jobData);
+    } catch (e) {
+      console.error("Không thể lưu job vào DB:", e.message);
+    }
 
     console.log("🚀 Gửi dữ liệu đến n8n:", jobData);
 
@@ -424,12 +484,11 @@ app.post("/api/submit-job", async (req, res) => {
 
     console.log("✅ n8n response:", n8nResponse.data);
 
-    res.json({
+res.json({
       success: true,
-      message:
-        "Đăng bài tuyển dụng thành công! Bài viết đang được xử lý và sẽ được đăng lên Facebook.",
+      message: "Đăng bài tuyển dụng thành công!",
       data: n8nResponse.data,
-      job_id: Date.now(), // Có thể thay bằng ID thực tế
+      job_id: jobId,
     });
   } catch (error) {
     console.error("❌ Lỗi khi gửi dữ liệu đến n8n:", error.message);
@@ -452,6 +511,20 @@ app.post("/api/submit-job", async (req, res) => {
       message: errorMessage,
       error: process.env.NODE_ENV === "development" ? error.message : undefined,
     });
+  }
+});
+
+// API lấy danh sách job dạng JSON
+app.get("/api/post-job", (req, res) => {
+  const q = (req.query.q || "").toString();
+  const page = Math.max(1, parseInt(req.query.page || "1", 10));
+  const pageSize = Math.min(100, Math.max(1, parseInt(req.query.pageSize || "20", 10)));
+  try {
+    const { total, items } = jobList({ q, page, pageSize });
+    res.json({ success: true, items, total, page, pageSize });
+  } catch (e) {
+    console.error(e);
+    res.status(500).json({ success: false, message: "Không thể lấy danh sách bài đăng" });
   }
 });
 // Health check endpoint
