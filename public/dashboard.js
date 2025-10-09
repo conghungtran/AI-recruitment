@@ -47,6 +47,12 @@
     }
   }
 
+  function statusBadge(status) {
+    if (status === 1) return '<span class="badge success">Đáp ứng</span>';
+    if (status === 0) return '<span class="badge danger">Không đáp ứng</span>';
+    return '<span class="badge">Chờ duyệt</span>';
+  }
+
   async function fetchList() {
     tbody.innerHTML = `<tr><td colspan="5" class="meta">Đang tải dữ liệu...</td></tr>`;
     const params = new URLSearchParams({ q: state.q, page: String(state.page), pageSize: String(state.pageSize) });
@@ -67,8 +73,9 @@
       .map((x) => {
         const link = x.file?.path ? `<a class="badge" href="${x.file.path}" target="_blank" rel="noopener">Xem tệp</a>` : "-";
         const size = fmtBytes(x.file?.size);
+        const st = statusBadge(x.status);
         return `
-          <tr>
+          <tr data-id="${x.id}">
             <td>
               <div><strong>${escapeHtml(x.fullName || "-")}</strong></div>
               <div class="meta">${escapeHtml(x.file?.originalName || x.file?.storedName || "-")}</div>
@@ -83,7 +90,12 @@
             </td>
             <td>${fmtDate(x.uploadedAt)}</td>
             <td>
-              <button class="btn destructive" data-del="${x.id}">Xóa</button>
+              <div class="meta">Trạng thái: <span class="status" data-status>${st}</span></div>
+              <div style="display:flex;gap:6px;margin-top:6px;flex-wrap:wrap;">
+                <a class="btn" href="/cv/accept/${x.id}/1" target="_blank">Duyệt</a>
+                <a class="btn destructive" href="/cv/accept/${x.id}/0" target="_blank">Từ chối</a>
+                <button class="btn destructive" data-del="${x.id}">Xóa</button>
+              </div>
             </td>
           </tr>`;
       })
@@ -189,6 +201,24 @@
         retry();
       } else {
         showAlert("success", "Có CV mới. Nhấn 'Tải lại' để cập nhật.");
+      }
+    });
+  }
+
+  // Lắng nghe cập nhật trạng thái CV
+  if (socket) {
+    socket.on("cv:status", (payload) => {
+      try {
+        const row = document.querySelector(`tr[data-id="${payload.id}"]`);
+        if (row) {
+          const spot = row.querySelector('[data-status]');
+          if (spot) spot.innerHTML = statusBadge(payload.status);
+        } else if (state.page === 1) {
+          // Nếu chưa ở trong trang hiện tại, thử làm tươi danh sách ở trang 1
+          fetchList().catch(console.error);
+        }
+      } catch (e) {
+        console.error(e);
       }
     });
   }

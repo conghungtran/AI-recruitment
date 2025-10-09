@@ -92,6 +92,18 @@ function deleteRecordById(id) {
   return items[idx];
 }
 
+function updateRecordStatus(id, status, note) {
+  const items = loadDB();
+  const idx = items.findIndex((x) => String(x.id) === String(id));
+  if (idx === -1) return null;
+  const rec = items[idx];
+  const next = { ...rec, status, statusUpdatedAt: new Date().toISOString() };
+  if (typeof note !== "undefined") next.statusNote = note;
+  items[idx] = next;
+  saveDB(items);
+  return items[idx];
+}
+
 // Multer configuration for CV uploads
 const storage = multer.diskStorage({
   destination: (req, file, cb) => {
@@ -142,6 +154,8 @@ app.use("/uploads", express.static(UPLOAD_DIR));
 const N8N_WEBHOOK_URL = process.env.N8N_WEBHOOK_URL;
 const CV_N8N_WEBHOOK_URL =
   process.env.CV_N8N_WEBHOOK_URL || "http://localhost:5678/webhook-test/get-cv";
+const CV_ACCEPT_WEBHOOK_BASE =
+  process.env.CV_ACCEPT_WEBHOOK_BASE || "http://localhost:5678/webhook/accept-cv";
 
 // Routes
 app.get("/", (req, res) => {
@@ -194,6 +208,7 @@ app.post("/api/upload-cv", upload.single("cvFile"), async (req, res) => {
         size: req.file.size,
         mimetype: req.file.mimetype,
       },
+      status: null,
       uploadedAt: new Date().toISOString(),
     };
 
@@ -219,11 +234,11 @@ app.post("/api/upload-cv", upload.single("cvFile"), async (req, res) => {
       data: record,
     });
 
-    // Gửi thông tin tới n8n (background, không chặn phản hồi)
+    // Gửi thông tin tới n8n (backgr/ound, không chặn phản hồi)
     // const cvPathAbs = `${req.protocol}://${req.get("host")}${record.file.path}`;
     const cvPathAbs = `${record.file.path}`;
     setImmediate(() => {
-      const payload = { name: fullName, email, phone, cv_path: `${record.file.storedName}` };
+      const payload = { id: record.id, name: fullName, email, phone, cv_path: cvPathAbs };
       const config = { headers: { "Content-Type": "application/json" }, timeout: 10000 };
 
       async function postTo(url) {
@@ -290,6 +305,65 @@ app.delete("/api/cv/:id", (req, res) => {
   const rec = deleteRecordById(id);
   if (!rec) return res.status(404).json({ success: false, message: "Không tìm thấy CV" });
   res.json({ success: true, message: "Đã xóa CV", data: rec });
+});
+
+// Update CV status from n8n (server-to-server)
+app.post("/api/cv/status", async (req, res) => {
+  try {
+    const { id, status, note } = req.body || {};
+    if (!id || typeof status === "undefined") {
+      return res.status(400).json({ success: false, message: "Thiếu id hoặc status" });
+    }
+    const s = (status === 1 || status === "1" || status === true || status === "true" || status === "approved") ? 1 : 0;
+    const updated = updateRecordStatus(id, s, note);
+    if (!updated) return res.status(404).json({ success: false, message: "Không tìm thấy CV" });
+
+    // Emit realtime
+    io.emit("cv:status", { id: updated.id, status: s, statusUpdatedAt: updated.statusUpdatedAt });
+
+    return res.json({ success: true, message: "Đã cập nhật trạng thái", data: updated });
+  } catch (e) {
+    console.error("Lỗi /api/cv/status:", e.message);
+    return res.status(500).json({ success: false, message: "Lỗi máy chủ" });
+  }
+});
+
+// Accept/Reject CV via link
+app.get("/cv/accept/:id/:status", async (req, res) => {
+  try {
+    const id = req.params.id;
+    const s = req.params.status === "1" ? 1 : 0;
+    const updated = updateRecordStatus(id, s);
+    if (!updated) {
+      return res.status(404).send("Không tìm thấy CV");
+    }
+
+    // Emit realtime event
+    io.emit("cv:status", { id: updated.id, status: s, statusUpdatedAt: updated.statusUpdatedAt });
+
+    // Fire n8n webhook in background
+    setImmediate(async () => {
+      const url = `${CV_ACCEPT_WEBHOOK_BASE}/${id}/${s}`;
+      try {
+        await axios.post(url, {}, { timeout: 10000 });
+      } catch (e) {
+        console.warn("Gọi n8n accept-cv thất bại:", e.response?.status || e.message);
+      }
+    });
+
+    // Simple HTML response to show result
+    res.setHeader("Content-Type", "text/html; charset=utf-8");
+    return res.end(
+      `<html><body style="font-family: sans-serif; padding:20px;">
+        <h3>✅ Đã cập nhật trạng thái CV (#${id}) thành: ${s === 1 ? "ĐÁP ỨNG" : "KHÔNG ĐÁP ỨNG"}</h3>
+        <p>Bạn có thể đóng tab này. Dashboard sẽ tự động cập nhật.</p>
+        <a href="/" style="display:inline-block;margin-top:10px;">← Quay về Dashboard</a>
+      </body></html>`,
+    );
+  } catch (e) {
+    console.error("Lỗi accept-cv:", e.message);
+    return res.status(500).send("Lỗi máy chủ");
+  }
 });
 
 // API endpoint để gửi dữ liệu đến n8n
