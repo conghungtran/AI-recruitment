@@ -6,24 +6,65 @@ const path = require("path");
 const fs = require("fs");
 const multer = require("multer");
 const http = require("http");
+const https = require("https");
 const { Server } = require("socket.io");
 const Database = require("better-sqlite3");
 require("dotenv").config();
 
+require("dotenv").config();
+
+// SSL options
+const options = {
+  key: fs.readFileSync(path.join(__dirname, 'ssl/private.key')),
+  cert: fs.readFileSync(path.join(__dirname, 'ssl/certificate.crt')),
+  ca: fs.readFileSync(path.join(__dirname, 'ssl/ca_bundle.crt'))
+};
+
+
 const app = express();
 const PORT = process.env.PORT || 3000;
-const server = http.createServer(app);
-const io = new Server(server, {
+const HTTPS_PORT = process.env.HTTPS_PORT || 4444;
+
+// Socket.IO CORS options (will be used for either HTTP or HTTPS server)
+const ioCorsOptions = {
   cors: {
     origin: [
       "http://localhost:3000",
       "http://127.0.0.1:3000",
       "http://localhost:5500",
+      "https://conghung.servegame.com",
     ],
     methods: ["GET", "POST"],
     credentials: true,
   },
-});
+};
+
+// Prepare HTTP and optionally HTTPS servers
+const httpServer = http.createServer(app);
+let httpsServer = null;
+
+// Try loading SSL certs from ./ssl
+try {
+  const SSL_DIR = path.join(__dirname, "ssl");
+  const keyPath = path.join(SSL_DIR, "private.key");
+  const certPath = path.join(SSL_DIR, "certificate.crt");
+  const caPath = path.join(SSL_DIR, "ca_bundle.crt");
+  if (fs.existsSync(keyPath) && fs.existsSync(certPath)) {
+    const httpsOpts = {
+      key: fs.readFileSync(keyPath),
+      cert: fs.readFileSync(certPath),
+    };
+    if (fs.existsSync(caPath)) {
+      httpsOpts.ca = fs.readFileSync(caPath);
+    }
+    httpsServer = https.createServer(httpsOpts, app);
+  }
+} catch (e) {
+  console.warn("Không thể khởi tạo HTTPS:", e.message);
+}
+
+// Initialize Socket.IO on preferred server (HTTPS if available)
+const io = new Server(httpsServer || httpServer, ioCorsOptions);
 
 // Initialize SQLite DB
 const DB_PATH = path.join(__dirname, "data.sqlite");
@@ -67,6 +108,21 @@ CREATE TABLE IF NOT EXISTS jobs (
 );
 `);
 
+// Add interview-related columns if missing
+try {
+  const cols = db.prepare("PRAGMA table_info(cv_uploads)").all();
+  const hasInterviewStatus = cols.some((c) => c.name === "interview_status");
+  const hasInterviewTime = cols.some((c) => c.name === "interview_time");
+  if (!hasInterviewStatus) {
+    db.exec("ALTER TABLE cv_uploads ADD COLUMN interview_status TEXT");
+  }
+  if (!hasInterviewTime) {
+    db.exec("ALTER TABLE cv_uploads ADD COLUMN interview_time TEXT");
+  }
+} catch (e) {
+  console.warn("Migration check failed:", e.message);
+}
+
 // Ensure uploads directory exists
 const UPLOAD_DIR = path.join(__dirname, "uploads");
 if (!fs.existsSync(UPLOAD_DIR)) {
@@ -108,6 +164,8 @@ function cvList({ q = "", page = 1, pageSize = 20 }) {
     },
     status: r.status,
     uploadedAt: r.uploadedAt,
+    interview_status: r.interview_status || null,
+    interview_time: r.interview_time || null,
   }));
   return { total, items };
 }
@@ -130,7 +188,29 @@ function cvUpdateStatus(id, status, note) {
   if (!rec) return null;
   const statusUpdatedAt = new Date().toISOString();
   db.prepare(`UPDATE cv_uploads SET status = @status, statusUpdatedAt = @statusUpdatedAt WHERE id = @id`).run({ id, status, statusUpdatedAt });
-  return { id: rec.id, fullName: rec.fullName, email: rec.email, phone: rec.phone, file: { originalName: rec.originalName, storedName: rec.storedName, path: rec.path, size: rec.size, mimetype: rec.mimetype }, status, statusUpdatedAt };
+  return { id: rec.id, fullName: rec.fullName, email: rec.email, phone: rec.phone, file: { originalName: rec.originalName, storedName: rec.storedName, path: rec.path, size: rec.size, mimetype: rec.mimetype }, status, statusUpdatedAt, interview_status: rec.interview_status, interview_time: rec.interview_time };
+}
+
+function interviewGet(id) {
+  const rec = db.prepare(`SELECT * FROM cv_uploads WHERE id = ?`).get(id);
+  return rec || null;
+}
+
+function interviewUpdateStatus(id, istatus) {
+  const rec = db.prepare(`SELECT * FROM cv_uploads WHERE id = ?`).get(id);
+  if (!rec) return null;
+  const v = istatus; // 'accepted' | 'declined' | null
+  db.prepare(`UPDATE cv_uploads SET interview_status = @v WHERE id = @id`).run({ id, v });
+  const updated = { ...rec, interview_status: v };
+  return updated;
+}
+
+function interviewSchedule(id, timeISO) {
+  const rec = db.prepare(`SELECT * FROM cv_uploads WHERE id = ?`).get(id);
+  if (!rec) return null;
+  db.prepare(`UPDATE cv_uploads SET interview_time = @timeISO WHERE id = @id`).run({ id, timeISO });
+  const updated = { ...rec, interview_time: timeISO };
+  return updated;
 }
 
 function jobInsert(job) {
@@ -188,6 +268,7 @@ app.use(
       "http://localhost:3000",
       "http://127.0.0.1:3000",
       "http://localhost:5500",
+      "https://conghung.servegame.com",
     ],
     methods: ["GET", "POST", "PUT", "DELETE"],
     allowedHeaders: ["Content-Type", "Authorization"],
@@ -198,14 +279,30 @@ app.use(
 app.use(bodyParser.json());
 app.use(bodyParser.urlencoded({ extended: true }));
 app.use(express.static("public"));
-app.use("/uploads", express.static(UPLOAD_DIR));
+app.use('/uploads', express.static('uploads', {
+  setHeaders: (res, path) => {
+    res.set('Access-Control-Allow-Origin', '*')
+    res.set('Cross-Origin-Resource-Policy', 'cross-origin')
+  }
+}))
+
+
+app.use('/.well-known', express.static('.well-known', {
+  setHeaders: (res, path) => {
+    res.set('Access-Control-Allow-Origin', '*')
+    res.set('Cross-Origin-Resource-Policy', 'cross-origin')
+  }
+}))
+
 
 // Configuration
 const N8N_WEBHOOK_URL = process.env.N8N_WEBHOOK_URL;
 const CV_N8N_WEBHOOK_URL =
-  process.env.CV_N8N_WEBHOOK_URL || "http://localhost:5678/webhook-test/get-cv";
+  process.env.CV_N8N_WEBHOOK_URL || "http://localhost:5678/webhook/get-cv";
 const CV_ACCEPT_WEBHOOK_BASE =
   process.env.CV_ACCEPT_WEBHOOK_BASE || "http://localhost:5678/webhook/accept-cv";
+const INTERVIEW_WEBHOOK_URL =
+  process.env.INTERVIEW_WEBHOOK_URL || "http://localhost:5678/webhook/interview";
 
 // Routes
 app.get("/", (req, res) => {
@@ -365,7 +462,7 @@ app.post("/api/cv/status", async (req, res) => {
       return res.status(400).json({ success: false, message: "Thiếu id hoặc status" });
     }
     const s = (status === 1 || status === "1" || status === true || status === "true" || status === "approved") ? 1 : 0;
-const updated = cvUpdateStatus(id, s, note);
+    const updated = cvUpdateStatus(id, s, note);
     if (!updated) return res.status(404).json({ success: false, message: "Không tìm thấy CV" });
 
     // Emit realtime
@@ -383,7 +480,7 @@ app.get("/cv/accept/:id/:status", async (req, res) => {
   try {
     const id = req.params.id;
     const s = req.params.status === "1" ? 1 : 0;
-const updated = cvUpdateStatus(id, s);
+    const updated = cvUpdateStatus(id, s);
     if (!updated) {
       return res.status(404).send("Không tìm thấy CV");
     }
@@ -416,13 +513,124 @@ const updated = cvUpdateStatus(id, s);
   }
 });
 
+// Interview confirmation page and APIs
+app.get("/api/interview/:id", (req, res) => {
+  const id = req.params.id;
+  const rec = interviewGet(id);
+  if (!rec) return res.status(404).send("Không tìm thấy ứng viên");
+  res.setHeader("Content-Type", "text/html; charset=utf-8");
+  const statusLabel = rec.interview_status === 'accepted' ? 'Đã đồng ý phỏng vấn' : (rec.interview_status === 'declined' ? 'Đã từ chối phỏng vấn' : 'Chưa xác nhận');
+  const scheduled = rec.interview_time ? `<p><strong>Lịch phỏng vấn:</strong> ${rec.interview_time}</p>` : '';
+  return res.end(`<!doctype html>
+<html lang="vi"><head><meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Xác nhận phỏng vấn</title>
+<style>body{font-family:system-ui,-apple-system,Segoe UI,Roboto,Ubuntu,"Helvetica Neue",Arial,sans-serif;padding:24px;line-height:1.5} .btn{display:inline-block;padding:8px 12px;border-radius:6px;border:1px solid #ccc;text-decoration:none;color:#111;margin-right:8px} .btn.primary{background:#0ea5e9;color:#fff;border-color:#0ea5e9} .btn.destructive{background:#ef4444;color:#fff;border-color:#ef4444} .meta{color:#555} .row{margin:12px 0}</style>
+</head>
+<body>
+  <h2>Trang xác nhận phỏng vấn</h2>
+  <p class="meta">Ứng viên: <strong>${rec.fullName || ''}</strong> — Email: ${rec.email || ''}</p>
+  <div class="row"><strong>Trạng thái hiện tại:</strong> <span id="status">${statusLabel}</span></div>
+  ${scheduled}
+  <div class="row" id="actions">
+    <button id="accept" class="btn primary">Đồng ý phỏng vấn</button>
+    <button id="decline" class="btn destructive">Từ chối</button>
+  </div>
+  <div id="msg" class="row meta"></div>
+  <script>
+    async function call(url, opts){
+      const r = await fetch(url, {method: (opts && opts.method) || 'POST', headers:{'Content-Type':'application/json'}, body: opts && opts.body ? JSON.stringify(opts.body) : undefined});
+      const d = await r.json().catch(()=>({success:false}));
+      if(!r.ok || !d.success){ throw new Error(d.message || 'Lỗi'); }
+      return d;
+    }
+    const id = ${JSON.stringify(String(id))};
+    const $ = (s)=>document.querySelector(s);
+    const status = $('#status');
+    const msg = $('#msg');
+    const actions = $('#actions');
+    $('#accept').onclick = async ()=>{
+      try{ await call('/api/interview/'+id+'/accept');
+        status.textContent='Đã đồng ý phỏng vấn';
+        msg.textContent='Cảm ơn bạn đã chấp nhận, chúng tôi sẽ gửi email về lịch phỏng vấn cho bạn trong thời gian sớm nhất';
+        actions.style.display='none';
+      } catch(e){ msg.textContent=e.message; }
+    };
+    $('#decline').onclick = async ()=>{
+      try{ await call('/api/interview/'+id+'/decline');
+        status.textContent='Đã từ chối phỏng vấn';
+        msg.textContent='Bạn đã từ chối phỏng vấn.';
+        actions.style.display='none';
+      } catch(e){ msg.textContent=e.message; }
+    };
+  </script>
+</body></html>`);
+});
+
+app.post("/api/interview/:id/accept", (req, res) => {
+  const id = req.params.id;
+  const updated = interviewUpdateStatus(id, 'accepted');
+  if (!updated) return res.status(404).json({ success: false, message: "Không tìm thấy ứng viên" });
+  io.emit("interview:status", { id, interview_status: 'accepted' });
+  res.json({ success: true, message: "Đã đồng ý phỏng vấn", data: { id, interview_status: 'accepted' } });
+});
+
+app.post("/api/interview/:id/decline", (req, res) => {
+  const id = req.params.id;
+  const updated = interviewUpdateStatus(id, 'declined');
+  if (!updated) return res.status(404).json({ success: false, message: "Không tìm thấy ứng viên" });
+  io.emit("interview:status", { id, interview_status: 'declined' });
+  res.json({ success: true, message: "Đã từ chối phỏng vấn", data: { id, interview_status: 'declined' } });
+});
+
+app.post("/api/interview/:id/schedule", (req, res) => {
+  const id = req.params.id;
+  const time = (req.body && req.body.time) || null;
+  if (!time) return res.status(400).json({ success: false, message: "Thiếu thời gian phỏng vấn" });
+  const updated = interviewSchedule(id, time);
+  if (!updated) return res.status(404).json({ success: false, message: "Không tìm thấy ứng viên" });
+  // Ensure status is accepted if scheduling
+  const accepted = interviewUpdateStatus(id, 'accepted');
+  io.emit("interview:schedule", { id, interview_status: 'accepted', interview_time: time });
+
+  // Trigger n8n webhook in background with user data
+  setImmediate(async () => {
+    try {
+      const rec = interviewGet(id);
+      if (rec) {
+        const payload = {
+          id: rec.id,
+          fullName: rec.fullName,
+          email: rec.email,
+          phone: rec.phone,
+          interview_status: 'accepted',
+          interview_time: time,
+          uploadedAt: rec.uploadedAt,
+          status: rec.status,
+          file: {
+            originalName: rec.originalName,
+            storedName: rec.storedName,
+            path: rec.path,
+            size: rec.size,
+            mimetype: rec.mimetype,
+          },
+        };
+        await axios.post(INTERVIEW_WEBHOOK_URL, payload, { timeout: 10000, headers: { 'Content-Type': 'application/json' } });
+      }
+    } catch (e) {
+      console.warn("Gọi webhook interview thất bại:", e.response?.status || e.message);
+    }
+  });
+
+  res.json({ success: true, message: "Đã lưu lịch phỏng vấn", data: { id, interview_time: time } });
+});
+
 // API endpoint để gửi dữ liệu đến n8n và lưu job vào DB
 app.post("/api/submit-job", async (req, res) => {
   try {
     console.log("📨 Nhận dữ liệu từ form:", req.body);
 
     // Validate dữ liệu
-const requiredFields = [
+    const requiredFields = [
       "job_title",
       "company",
       "location",
@@ -439,7 +647,7 @@ const requiredFields = [
       }
     }
 
-// Chuẩn bị dữ liệu và lưu DB
+    // Chuẩn bị dữ liệu và lưu DB
     const jobId = Date.now();
     const jobData = {
       id: jobId,
@@ -484,7 +692,7 @@ const requiredFields = [
 
     console.log("✅ n8n response:", n8nResponse.data);
 
-res.json({
+    res.json({
       success: true,
       message: "Đăng bài tuyển dụng thành công!",
       data: n8nResponse.data,
@@ -536,9 +744,16 @@ app.get("/health", (req, res) => {
   });
 });
 
-// Khởi động server
-server.listen(PORT, () => {
-  console.log(`🚀 Server đang chạy trên port ${PORT}`);
+// Khởi động servers
+if (httpsServer) {
+  httpsServer.listen(HTTPS_PORT, () => {
+    console.log(`🔒 HTTPS server đang chạy trên port ${HTTPS_PORT}`);
+    console.log(`🌐 Truy cập: https://conghung.servegame.com`);
+  });
+}
+
+httpServer.listen(PORT, () => {
+  console.log(`🚀 HTTP server đang chạy trên port ${PORT}`);
   console.log(`📝 Truy cập: http://localhost:${PORT}`);
   console.log(`🔗 N8N Webhook URL: ${N8N_WEBHOOK_URL}`);
 });

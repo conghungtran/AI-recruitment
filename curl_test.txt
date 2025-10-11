@@ -1,5 +1,5 @@
 # Thay YOUR_ACTUAL_WEBHOOK_ID bằng ID thực tế
-curl -X POST   http://localhost:5678/webhook-test/job-recruitment \
+curl -X POST   http://localhost:5678/webhook/job-recruitment \
   -H "Content-Type: application/json" \
   -d '{"job_title":"Back-end","company":"FPT Da Nang","location":"Da Nang","salary":"100.000.000d","job_type":"Full-time","description":"develop a website, deploy it to server","requirements":"Bachelor degree IT, CS,...","benefits":"13 month salary, 15 day off,...","contact_email":"hr@fpt.com","deadline":"2025-10-16"}'
   

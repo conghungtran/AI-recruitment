@@ -19,6 +19,13 @@
   const nextBtn = $("#next");
   const alertBox = $("#alert");
 
+  // Modal elements
+  const modal = $("#scheduleModal");
+  const modalWhen = $("#modalWhen");
+  const modalSave = $("#modalSave");
+  const modalCancel = $("#modalCancel");
+  let modalForId = null;
+
   function showAlert(type, text) {
     alertBox.className = `alert ${type}`;
     alertBox.textContent = text;
@@ -47,10 +54,16 @@
     }
   }
 
-  function statusBadge(status) {
+function statusBadge(status) {
     if (status === 1) return '<span class="badge success">Đáp ứng</span>';
     if (status === 0) return '<span class="badge danger">Không đáp ứng</span>';
     return '<span class="badge">Chờ duyệt</span>';
+  }
+  function interviewBadge(s, t) {
+    if (s === 'accepted' && t) return '<span class="badge success">Đã đặt lịch</span> ' + `<span class="meta">${escapeHtml(t)}</span>`;
+    if (s === 'accepted') return '<span class="badge info">Đồng ý phỏng vấn</span>';
+    if (s === 'declined') return '<span class="badge danger">Từ chối</span>';
+    return '<span class="badge">Chưa xác nhận</span>';
   }
 
   async function fetchList() {
@@ -71,11 +84,14 @@
     }
     tbody.innerHTML = items
       .map((x) => {
-        const link = x.file?.path ? `<a class="badge" href="${x.file.path}" target="_blank" rel="noopener">Xem tệp</a>` : "-";
+        const link = x.file?.path ? `<a class=\"badge\" href=\"${x.file.path}\" target=\"_blank\" rel=\"noopener\">Xem tệp</a>` : "-";
         const size = fmtBytes(x.file?.size);
         const st = statusBadge(x.status);
+        const ist = interviewBadge(x.interview_status, x.interview_time);
+        const scheduleBtn = x.interview_status === 'accepted' ? `<button class=\"btn\" data-schedule=\"${x.id}\">Chọn lịch</button>` : '';
+        const interviewLink = `<a class=\"badge\" href=\"/api/interview/${x.id}\" target=\"_blank\">Link PV</a>`;
         return `
-          <tr data-id="${x.id}">
+          <tr data-id=\"${x.id}\">
             <td>
               <div><strong>${escapeHtml(x.fullName || "-")}</strong></div>
               <div class="meta">${escapeHtml(x.file?.originalName || x.file?.storedName || "-")}</div>
@@ -90,16 +106,49 @@
             </td>
             <td>${fmtDate(x.uploadedAt)}</td>
             <td>
-              <div class="meta">Trạng thái: <span class="status" data-status>${st}</span></div>
-              <div style="display:flex;gap:6px;margin-top:6px;flex-wrap:wrap;">
-                <a class="btn" href="/cv/accept/${x.id}/1" target="_blank">Duyệt</a>
-                <a class="btn destructive" href="/cv/accept/${x.id}/0" target="_blank">Từ chối</a>
-                <button class="btn destructive" data-del="${x.id}">Xóa</button>
+              <div class=\"meta\">${ist}</div>
+              <div style=\"display:flex;gap:6px;margin-top:6px;flex-wrap:wrap;\">
+                ${scheduleBtn}
+                ${interviewLink}
               </div>
             </td>
+            
           </tr>`;
       })
       .join("");
+
+    // bind schedule buttons (open modal)
+    $$("[data-schedule]").forEach((btn) => {
+      btn.addEventListener("click", (e) => {
+        modalForId = e.currentTarget.getAttribute("data-schedule");
+        // preset to next half hour
+        const now = new Date();
+        now.setMinutes(now.getMinutes() + (30 - (now.getMinutes() % 30)) % 30, 0, 0);
+        const pad = (n)=> String(n).padStart(2,'0');
+        const localISO = `${now.getFullYear()}-${pad(now.getMonth()+1)}-${pad(now.getDate())}T${pad(now.getHours())}:${pad(now.getMinutes())}`;
+        if (modalWhen) modalWhen.value = localISO;
+        if (modal) modal.style.display = 'block';
+      });
+    });
+
+    if (modalCancel) modalCancel.addEventListener('click', () => { modal.style.display = 'none'; modalForId = null; });
+    if (modal) modal.addEventListener('click', (e) => { if (e.target === modal) { modal.style.display = 'none'; modalForId = null; } });
+    if (modalSave) modalSave.addEventListener('click', async () => {
+      const when = modalWhen && modalWhen.value;
+      if (!modalForId || !when) { showAlert('error','Vui lòng chọn thời gian'); return; }
+      try {
+        const res = await fetch(`/api/interview/${modalForId}/schedule`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ time: when }) });
+        const data = await res.json();
+        if (!data.success) throw new Error(data.message || 'Lưu lịch thất bại');
+        showAlert('success','Đã lưu lịch phỏng vấn');
+        if (modal) modal.style.display = 'none';
+        modalForId = null;
+        await fetchList();
+      } catch (err) {
+        console.error(err);
+        showAlert('error', err.message || 'Có lỗi khi lưu lịch');
+      }
+    });
 
     // bind delete buttons
     $$("[data-del]").forEach((btn) => {
@@ -220,6 +269,25 @@
       } catch (e) {
         console.error(e);
       }
+    });
+
+    socket.on("interview:status", (payload) => {
+      try {
+        const row = document.querySelector(`tr[data-id="${payload.id}"]`);
+        if (row) {
+          // We will refresh the list to reflect the new badge and buttons
+          fetchList().catch(console.error);
+        }
+      } catch (e) { console.error(e); }
+    });
+
+    socket.on("interview:schedule", (payload) => {
+      try {
+        const row = document.querySelector(`tr[data-id="${payload.id}"]`);
+        if (row) {
+          fetchList().catch(console.error);
+        }
+      } catch (e) { console.error(e); }
     });
   }
 

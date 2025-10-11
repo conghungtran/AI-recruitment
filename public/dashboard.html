@@ -1,66 +1,89 @@
 <!doctype html>
 <html lang="vi">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Dashboard CV</title>
-    <link rel="stylesheet" href="/style.css" />
-  </head>
-  <body>
-    <div class="container">
-      <div class="header">
-        <h1>📂 Quản lý CV Ứng Viên</h1>
-        <p>Xem, tìm kiếm và quản lý các CV đã upload</p>
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Dashboard CV</title>
+  <link rel="stylesheet" href="/style.css" />
+</head>
+
+<body>
+  <!-- Modal for scheduling -->
+  <div id="scheduleModal" class="modal"
+    style="display:none;position:fixed;inset:0;z-index:1000;background:rgba(0,0,0,0.4);">
+    <div class="modal-inner"
+      style="background:#fff;max-width:480px;margin:10vh auto;padding:16px;border-radius:10px;box-shadow:0 10px 30px rgba(0,0,0,0.2)">
+      <h3 style="margin-top:0">Chọn thời gian phỏng vấn</h3>
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:12px 0;">
+        <input id="modalWhen" type="datetime-local"
+          style="padding:8px;border-radius:6px;border:1px solid #ccc;min-width:240px;" />
       </div>
-
-      <div class="layout">
-        <aside class="sidebar">
-          <nav>
-            <a href="/" class="active">Quản lý CV</a>
-            <a href="/post-job">Đăng bài tuyển dụng</a>
-            <a href="/cv-upload">Nộp CV</a>
-          </nav>
-        </aside>
-        <main class="main">
-          <div class="content">
-            <div id="alert" class="alert"></div>
-
-            <div class="controls">
-              <input id="search" type="text" placeholder="Tìm theo tên, email, số điện thoại hoặc tên file..." />
-              <button id="refresh" class="btn">🔄 Tải lại</button>
-            </div>
-
-            <div class="table-wrap">
-              <table>
-                <thead>
-                  <tr>
-                    <th>Ứng viên</th>
-                    <th>Liên hệ</th>
-                    <th>Tệp</th>
-                    <th>Thời gian</th>
-                    <th>Thao tác</th>
-                  </tr>
-                </thead>
-                <tbody id="cv-body">
-                  <tr><td colspan="5" class="meta">Đang tải dữ liệu...</td></tr>
-                </tbody>
-              </table>
-            </div>
-
-            <div class="footer-bar">
-              <div class="meta" id="meta"></div>
-              <div class="pagination">
-                <button id="prev" class="page-btn">← Trước</button>
-                <span id="pageInfo" class="meta"></span>
-                <button id="next" class="page-btn">Sau →</button>
-              </div>
-            </div>
-          </div>
-        </main>
+      <div style="display:flex;gap:8px;justify-content:flex-end;">
+        <button id="modalCancel" class="btn destructive">Hủy</button>
+        <button id="modalSave" class="btn">Lưu</button>
       </div>
     </div>
+  </div>
 
-    <script src="/socket.io/socket.io.js"></script>
-    <script src="/dashboard.js"></script>
-  </body>
+  <div class="container">
+    <div class="header">
+      <h1>📂 Quản lý CV Ứng Viên</h1>
+      <p>Xem, tìm kiếm và quản lý các CV đã upload</p>
+    </div>
+
+    <div class="layout">
+      <aside class="sidebar">
+        <nav>
+          <a href="/" class="active">Quản lý CV</a>
+          <a href="/post-job">Đăng bài tuyển dụng</a>
+          <a href="/cv-upload">Nộp CV</a>
+        </nav>
+      </aside>
+      <main class="main">
+        <div class="content">
+          <div id="alert" class="alert"></div>
+
+          <div class="controls">
+            <input id="search" type="text" placeholder="Tìm theo tên, email, số điện thoại hoặc tên file..." />
+            <button id="refresh" class="btn">🔄 Tải lại</button>
+          </div>
+
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Ứng viên</th>
+                  <th>Liên hệ</th>
+                  <th>Tệp</th>
+                  <th>Thời gian</th>
+                  <th>Phỏng vấn</th>
+                  <!-- <th>Thao tác</th> -->
+                </tr>
+              </thead>
+              <tbody id="cv-body">
+                <tr>
+                  <td colspan="5" class="meta">Đang tải dữ liệu...</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div class="footer-bar">
+            <div class="meta" id="meta"></div>
+            <div class="pagination">
+              <button id="prev" class="page-btn">← Trước</button>
+              <span id="pageInfo" class="meta"></span>
+              <button id="next" class="page-btn">Sau →</button>
+            </div>
+          </div>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="/dashboard.js"></script>
+</body>
+
 </html>
