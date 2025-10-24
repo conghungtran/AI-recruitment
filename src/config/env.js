@@ -18,8 +18,8 @@ const UPLOAD_DIR = path.join(PROJECT_ROOT, 'uploads');
 const PUBLIC_DIR = path.join(PROJECT_ROOT, 'public');
 
 const N8N_WEBHOOK_URL = process.env.N8N_WEBHOOK_URL;
-const CV_N8N_WEBHOOK_URL = process.env.CV_N8N_WEBHOOK_URL || 'http://localhost:5678/webhook/get-cv';
-const CV_ACCEPT_WEBHOOK_BASE = process.env.CV_ACCEPT_WEBHOOK_BASE || 'http://localhost:5678/webhook/accept-cv';
+const CV_N8N_WEBHOOK_URL = process.env.CV_N8N_WEBHOOK_URL || 'http://localhost:5678/webhook-test/get-cv';
+const CV_ACCEPT_WEBHOOK_BASE = process.env.CV_ACCEPT_WEBHOOK_BASE || 'http://localhost:5678/webhook-test/accept-cv';
 const INTERVIEW_WEBHOOK_URL = process.env.INTERVIEW_WEBHOOK_URL || 'http://localhost:5678/webhook/interview';
 
 module.exports = {
