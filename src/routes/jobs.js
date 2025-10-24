@@ -1,6 +1,6 @@
 // src/routes/jobs.js
 const axios = require('axios');
-const { jobInsert, jobList } = require('../db/job');
+const { jobInsert, jobList, jobGet, jobDelete, jobUpdate } = require('../db/job');
 const { N8N_WEBHOOK_URL } = require('../config/env');
 
 function registerJobRoutes(app) {
@@ -64,6 +64,75 @@ function registerJobRoutes(app) {
     } catch (e) {
       console.error(e);
       res.status(500).json({ success: false, message: 'Không thể lấy danh sách bài đăng' });
+    }
+  });
+
+  // Get single job
+  app.get('/api/jobs/:id', (req, res) => {
+    const id = req.params.id;
+    try {
+      const job = jobGet(id);
+      if (!job) {
+        return res.status(404).json({ success: false, message: 'Không tìm thấy job' });
+      }
+      res.json({ success: true, data: job });
+    } catch (e) {
+      console.error(e);
+      res.status(500).json({ success: false, message: 'Lỗi khi lấy thông tin job' });
+    }
+  });
+
+  // Delete job
+  app.delete('/api/jobs/:id', (req, res) => {
+    const id = req.params.id;
+    try {
+      const job = jobDelete(id);
+      if (!job) {
+        return res.status(404).json({ success: false, message: 'Không tìm thấy job' });
+      }
+      res.json({ success: true, message: 'Đã xóa job thành công', data: job });
+    } catch (e) {
+      console.error(e);
+      res.status(500).json({ success: false, message: 'Lỗi khi xóa job' });
+    }
+  });
+
+  // Update job
+  app.put('/api/jobs/:id', (req, res) => {
+    const id = req.params.id;
+    try {
+      const requiredFields = ['job_title', 'company', 'location', 'salary', 'contact_email', 'link_apply'];
+      for (const field of requiredFields) {
+        if (!req.body[field]) {
+          return res.status(400).json({ success: false, message: `Thiếu trường bắt buộc: ${field}` });
+        }
+      }
+
+      const jobData = {
+        job_title: req.body.job_title,
+        company: req.body.company,
+        location: req.body.location,
+        salary: req.body.salary,
+        job_type: req.body.job_type || 'Full-time',
+        description: req.body.description || '',
+        requirements: req.body.requirements || '',
+        benefits: req.body.benefits || '',
+        contact_email: req.body.contact_email,
+        deadline: req.body.deadline || '',
+        experience: req.body.experience || '',
+        working_hours: req.body.working_hours || '',
+        link_apply: req.body.link_apply,
+      };
+
+      const updatedJob = jobUpdate(id, jobData);
+      if (!updatedJob) {
+        return res.status(404).json({ success: false, message: 'Không tìm thấy job' });
+      }
+
+      res.json({ success: true, message: 'Cập nhật job thành công', data: updatedJob });
+    } catch (e) {
+      console.error(e);
+      res.status(500).json({ success: false, message: 'Lỗi khi cập nhật job' });
     }
   });
 }
