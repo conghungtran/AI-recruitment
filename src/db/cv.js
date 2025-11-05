@@ -6,8 +6,8 @@ const { PROJECT_ROOT } = require('../config/env');
 
 function cvInsert(rec) {
   const stmt = db.prepare(`INSERT INTO cv_uploads (
-    id, fullName, email, phone, originalName, storedName, path, size, mimetype, status, uploadedAt, deleted
-  ) VALUES (@id, @fullName, @email, @phone, @originalName, @storedName, @path, @size, @mimetype, @status, @uploadedAt, 0)`);
+    id, fullName, email, phone, originalName, storedName, path, size, mimetype, status, uploadedAt, deleted, job_id
+  ) VALUES (@id, @fullName, @email, @phone, @originalName, @storedName, @path, @size, @mimetype, @status, @uploadedAt, 0, @job_id)`);
   stmt.run(rec);
 }
 
@@ -40,6 +40,7 @@ function cvList({ q = '', page = 1, pageSize = 20 }) {
     uploadedAt: r.uploadedAt,
     interview_status: r.interview_status || null,
     interview_time: r.interview_time || null,
+    job_id: r.job_id || null,
   }));
   return { total, items };
 }
@@ -92,6 +93,7 @@ function cvUpdateStatus(id, status, note) {
     statusUpdatedAt,
     interview_status: rec.interview_status,
     interview_time: rec.interview_time,
+    job_id: rec.job_id,
   };
 }
 

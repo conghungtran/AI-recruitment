@@ -13,6 +13,7 @@ const { registerPages } = require("./src/routes/pages");
 const { registerCvRoutes } = require("./src/routes/cv");
 const { registerInterviewRoutes } = require("./src/routes/interview");
 const { registerJobRoutes } = require("./src/routes/jobs");
+const { registerQuizRoutes } = require("./src/routes/quiz");
 const { registerHealth } = require("./src/routes/health");
 
 const app = express();
@@ -38,6 +39,7 @@ registerPages(app);
 registerCvRoutes(app);
 registerInterviewRoutes(app);
 registerJobRoutes(app);
+registerQuizRoutes(app);
 registerHealth(app);
 
 // Servers
@@ -48,15 +50,15 @@ const io = new Server(httpsServer || httpServer, {
 app.set("io", io);
 
 if (httpsServer) {
-  httpsServer.listen(CONFIG.HTTPS_PORT, () => {
-    console.log(`🔒 HTTPS server đang chạy trên port ${CONFIG.HTTPS_PORT}`);
+  httpsServer.listen(CONFIG.HTTPS_PORT, '0.0.0.0', () => {
+    console.log(`🔒 HTTPS server đang chạy trên 0.0.0.0:${CONFIG.HTTPS_PORT}`);
     console.log(`🌐 Truy cập: https://conghung.servegame.com`);
   });
 }
 
-httpServer.listen(CONFIG.PORT, () => {
-  console.log(`🚀 HTTP server đang chạy trên port ${CONFIG.PORT}`);
-  console.log(`📝 Truy cập: http://localhost:${CONFIG.PORT}`);
+httpServer.listen(CONFIG.PORT, '0.0.0.0', () => {
+  console.log(`🚀 HTTP server đang chạy trên 0.0.0.0:${CONFIG.PORT}`);
+  console.log(`📝 Truy cập: http://0.0.0.0:${CONFIG.PORT}`);
 });
 
 module.exports = app;

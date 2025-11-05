@@ -8,7 +8,7 @@ function registerCvRoutes(app) {
   // Upload CV endpoint
   app.post('/api/upload-cv', upload.single('cvFile'), async (req, res) => {
     try {
-      const { fullName, email, phone } = req.body;
+      const { fullName, email, phone, jobId } = req.body;
       if (!fullName || !email) {
         return res.status(400).json({ success: false, message: 'Thiếu thông tin bắt buộc: Họ và Tên, Email' });
       }
@@ -21,6 +21,7 @@ function registerCvRoutes(app) {
         fullName,
         email,
         phone: phone || '',
+        job_id: jobId ? parseInt(jobId, 10) : null,
         file: {
           originalName: req.file.originalname,
           storedName: req.file.filename,
@@ -45,6 +46,7 @@ function registerCvRoutes(app) {
           mimetype: record.file.mimetype,
           status: record.status,
           uploadedAt: record.uploadedAt,
+          job_id: record.job_id,
         });
       } catch (e) {
         console.error('Không thể lưu CV vào DB:', e.message);
@@ -59,7 +61,7 @@ function registerCvRoutes(app) {
       // Background webhook to n8n
       const cvPathAbs = `${record.file.storedName}`;
       setImmediate(() => {
-        const payload = { id: record.id, name: fullName, email, phone, cv_path: cvPathAbs };
+        const payload = { id: record.id, name: fullName, email, phone, cv_path: cvPathAbs, job_id: record.job_id };
         const config = { headers: { 'Content-Type': 'application/json' }, timeout: 10000 };
         async function postTo(url) {
           try {
