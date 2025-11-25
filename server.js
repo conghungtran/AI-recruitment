@@ -14,6 +14,7 @@ const { registerCvRoutes } = require("./src/routes/cv");
 const { registerInterviewRoutes } = require("./src/routes/interview");
 const { registerJobRoutes } = require("./src/routes/jobs");
 const { registerQuizRoutes } = require("./src/routes/quiz");
+const { registerEmailRoutes } = require("./src/routes/email");
 const { registerHealth } = require("./src/routes/health");
 
 const app = express();
@@ -40,6 +41,7 @@ registerCvRoutes(app);
 registerInterviewRoutes(app);
 registerJobRoutes(app);
 registerQuizRoutes(app);
+registerEmailRoutes(app);
 registerHealth(app);
 
 // Servers

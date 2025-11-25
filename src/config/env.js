@@ -21,6 +21,7 @@ const N8N_WEBHOOK_URL = process.env.N8N_WEBHOOK_URL;
 const CV_N8N_WEBHOOK_URL = process.env.CV_N8N_WEBHOOK_URL || 'http://localhost:5678/webhook-test/get-cv';
 const CV_ACCEPT_WEBHOOK_BASE = process.env.CV_ACCEPT_WEBHOOK_BASE || 'http://localhost:5678/webhook-test/accept-cv';
 const INTERVIEW_WEBHOOK_URL = process.env.INTERVIEW_WEBHOOK_URL || 'http://localhost:5678/webhook/interview';
+const EMAIL_WEBHOOK_URL = process.env.EMAIL_WEBHOOK_URL || 'http://localhost:5678/webhook/email-send';
 
 module.exports = {
   PROJECT_ROOT,
@@ -34,4 +35,5 @@ module.exports = {
   CV_N8N_WEBHOOK_URL,
   CV_ACCEPT_WEBHOOK_BASE,
   INTERVIEW_WEBHOOK_URL,
+  EMAIL_WEBHOOK_URL,
 };
