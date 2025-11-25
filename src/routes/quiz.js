@@ -1,4 +1,7 @@
 // src/routes/quiz.js
+const axios = require('axios');
+const { QUIZ_COMPLETED_WEBHOOK_URL } = require('../config/env');
+
 const {
   quizSessionCreate,
   quizSessionGet,
@@ -177,6 +180,20 @@ function registerQuizRoutes(app) {
       // Get session and questions to send to n8n for evaluation
       const session = quizSessionGet(sessionId);
       const questions = quizQuestionsGetBySession(sessionId);
+      
+      // Send data to quiz completed webhook
+      if (QUIZ_COMPLETED_WEBHOOK_URL) {
+        axios.post(QUIZ_COMPLETED_WEBHOOK_URL, {
+          session,
+          answers: questions.map(q => ({
+            question: q.question_text,
+            answer: q.answer,
+            time_taken: q.time_taken,
+          })),
+        }).catch((err) => {
+          console.error('Error calling QUIZ_COMPLETED_WEBHOOK_URL', err.message || err);
+        });
+      }
       
       // Update CV status
       cvUpdateStatus(session.cv_id, 'quiz_completed');
