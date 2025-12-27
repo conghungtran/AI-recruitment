@@ -45,20 +45,9 @@ registerEmailRoutes(app);
 registerHealth(app);
 
 // Servers
-const { httpServer, httpsServer } = createServers(app);
-const io = new Server(httpsServer || httpServer, {
-  cors: { origin: CONFIG.ALLOWED_ORIGINS, methods: ["GET", "POST"], credentials: true },
-});
-app.set("io", io);
+const { httpServer } = createServers(app);
 
-if (httpsServer) {
-  httpsServer.listen(CONFIG.HTTPS_PORT, '0.0.0.0', () => {
-    console.log(`🔒 HTTPS server đang chạy trên 0.0.0.0:${CONFIG.HTTPS_PORT}`);
-    console.log(`🌐 Truy cập: https://conghung.servegame.com`);
-  });
-}
-
-httpServer.listen(CONFIG.PORT, '0.0.0.0', () => {
+httpServer.listen(CONFIG.PORT, 'localhost', () => {
   console.log(`🚀 HTTP server đang chạy trên 0.0.0.0:${CONFIG.PORT}`);
   console.log(`📝 Truy cập: http://0.0.0.0:${CONFIG.PORT}`);
 });
